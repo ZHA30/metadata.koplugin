@@ -1,0 +1,296 @@
+msgid ""
+msgstr ""
+
+msgid "Metadata"
+msgstr "元数据"
+
+msgid "Search and apply book metadata from online sources."
+msgstr "从在线来源搜索并应用书籍元数据。"
+
+msgid "Search metadata"
+msgstr "搜索元数据"
+
+msgid "Search book metadata"
+msgstr "搜索书籍元数据"
+
+msgid "Searching…"
+msgstr "搜索中…"
+
+msgid "Searching metadata…"
+msgstr "搜索元数据中…"
+
+msgid "Search failed: %1"
+msgstr "搜索失败：%1"
+
+msgid "unknown error"
+msgstr "未知错误"
+
+msgid "Results: %1"
+msgstr "搜索结果：%1"
+
+msgid "Unknown"
+msgstr "未知"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Search"
+msgstr "搜索"
+
+msgid "Search results"
+msgstr "搜索结果"
+
+msgid "No search results found"
+msgstr "未找到搜索结果"
+
+msgid "Loading book details…"
+msgstr "加载书籍详情…"
+
+msgid "Loading metadata…"
+msgstr "元数据加载中…"
+
+msgid "Failed to load details: %1"
+msgstr "加载详情失败：%1"
+
+msgid "Failed to load metadata: %1"
+msgstr "元数据加载失败：%1"
+
+msgid "Book Details"
+msgstr "书籍详情"
+
+msgid "%1 (%2/%3)"
+msgstr "%1（%2/%3）"
+
+msgid "Title"
+msgstr "书名"
+
+msgid "Title: %1"
+msgstr "书名：%1"
+
+msgid "Authors"
+msgstr "作者"
+
+msgid "Authors: %1"
+msgstr "作者：%1"
+
+msgid "Series"
+msgstr "系列"
+
+msgid "Series: %1"
+msgstr "系列：%1"
+
+msgid "Publisher"
+msgstr "出版社"
+
+msgid "Publisher: %1"
+msgstr "出版社：%1"
+
+msgid "Published"
+msgstr "出版年份"
+
+msgid "Published: %1"
+msgstr "出版年份：%1"
+
+msgid "ISBN"
+msgstr "ISBN"
+
+msgid "ISBN: %1"
+msgstr "ISBN：%1"
+
+msgid "Rating"
+msgstr "评分"
+
+msgid "%1 / 10"
+msgstr "%1 / 10"
+
+msgid "Rating: %1 / 10"
+msgstr "评分：%1 / 10"
+
+msgid "Tags"
+msgstr "标签"
+
+msgid "Tags: "
+msgstr "标签："
+
+msgid "Description"
+msgstr "简介"
+
+msgid "Description: "
+msgstr "简介："
+
+msgid "Cover image"
+msgstr "封面"
+
+msgid "Metadata"
+msgstr "元数据"
+
+msgid "Apply"
+msgstr "应用"
+
+msgid "Actions"
+msgstr "操作"
+
+msgid "Apply cover image"
+msgstr "应用封面"
+
+msgid "Choose cover image"
+msgstr "选择封面"
+
+msgid "Apply metadata"
+msgstr "应用元数据"
+
+msgid "Downloading cover…"
+msgstr "下载封面中…"
+
+msgid "Downloading cover images…"
+msgstr "下载封面中…"
+
+msgid "No cover images available"
+msgstr "没有可用封面"
+
+msgid "No cover images downloaded"
+msgstr "没有成功下载的封面"
+
+msgid "Downloaded cover images"
+msgstr "已下载封面"
+
+msgid "Cover %1"
+msgstr "封面 %1"
+
+msgid "Cover %1: %2"
+msgstr "封面 %1：%2"
+
+msgid "Detail page large image"
+msgstr "详情页大图"
+
+msgid "Detail page image"
+msgstr "详情页图片"
+
+msgid "OpenGraph image"
+msgstr "页面预览图"
+
+msgid "Search result image"
+msgstr "搜索结果图片"
+
+msgid "Preview"
+msgstr "预览"
+
+msgid "Back"
+msgstr "返回"
+
+msgid "Page up"
+msgstr "上一页"
+
+msgid "Page down"
+msgstr "下一页"
+
+msgid "Previous page"
+msgstr "上一页"
+
+msgid "Next page"
+msgstr "下一页"
+
+msgid "Previous result"
+msgstr "上一条"
+
+msgid "Next result"
+msgstr "下一条"
+
+msgid "Close"
+msgstr "关闭"
+
+msgid "Apply this cover image"
+msgstr "应用此封面"
+
+msgid "Cover download failed: HTTP %1"
+msgstr "封面下载失败：HTTP %1"
+
+msgid "Cover download failed: %1"
+msgstr "封面下载失败：%1"
+
+msgid "Cover download failed: invalid URL"
+msgstr "封面下载失败：URL 无效"
+
+msgid "Cover download failed: cannot create temporary file"
+msgstr "封面下载失败：无法创建临时文件"
+
+msgid "cannot create temporary file"
+msgstr "无法创建临时文件"
+
+msgid "insecure HTTPS to HTTP redirect"
+msgstr "不安全的 HTTPS 到 HTTP 重定向"
+
+msgid "too many redirects"
+msgstr "重定向次数过多"
+
+msgid "Apply this cover image?"
+msgstr "应用此封面图片？"
+
+msgid "Cover applied"
+msgstr "封面已应用"
+
+msgid "Cover apply failed"
+msgstr "封面应用失败"
+
+msgid "Apply the following metadata?\n\n"
+msgstr "应用以下元数据？\n\n"
+
+msgid "Metadata applied"
+msgstr "元数据已应用"
+
+msgid "Metadata and cover applied"
+msgstr "元数据和封面已应用"
+
+msgid "Metadata applied; cover apply failed"
+msgstr "元数据已应用；封面应用失败"
+
+msgid "Metadata apply failed"
+msgstr "元数据应用失败"
+
+msgid "No metadata to apply"
+msgstr "没有可应用的元数据"
+
+msgid "Sources"
+msgstr "来源"
+
+msgid "At least one source must be enabled"
+msgstr "至少需要启用一个来源"
+
+msgid "Set Google Books API key"
+msgstr "设置 Google Books API key"
+
+msgid "Leave empty to clear"
+msgstr "留空以清除"
+
+msgid "Clear"
+msgstr "清除"
+
+msgid "Google Books API key cleared"
+msgstr "已清除 Google Books API key"
+
+msgid "Google Books API key saved"
+msgstr "已保存 Google Books API key"
+
+msgid "Long-press to set Google Books API key"
+msgstr "长按以设置 Google Books API key"
+
+msgid "Configuration"
+msgstr "配置"
+
+msgid "Apply cover with metadata"
+msgstr "应用时同时应用封面"
+
+msgid "Cover width"
+msgstr "封面宽度"
+
+msgid "Cover width: %1"
+msgstr "封面宽度：%1"
+
+msgid "Detail font size"
+msgstr "详情字号"
+
+msgid "Detail font size: %1"
+msgstr "详情字号：%1"
+
+msgid "Set"
+msgstr "设置"

@@ -1,0 +1,396 @@
+local _ = dofile((debug.getinfo(1, "S").source:match("^@(.*/)") or "./") .. "../i18n/po.lua")
+local T = require("ffi/util").template
+local UIManager = require("ui/uimanager")
+local InputDialog = require("ui/widget/inputdialog")
+local ButtonDialog = require("ui/widget/buttondialog")
+local RadioButtonTable = require("ui/widget/radiobuttontable")
+local InfoMessage = require("ui/widget/infomessage")
+local TextViewer = require("ui/widget/textviewer")
+local NetworkMgr = require("ui/network/manager")
+local MetadataService = require("metadata.service")
+
+local SearchFlow = {}
+
+local function copySearchState(state)
+    if type(state) ~= "table" then
+        return nil
+    end
+    return {
+        file = state.file,
+        book_props = state.book_props,
+        query = state.query,
+        provider_id = state.provider_id,
+    }
+end
+
+local function defaultSearchQuery(deps, file, book_props)
+    local original_props = deps.getOriginalProps(file)
+    local title = original_props and original_props.title
+    if not title or #title == 0 then
+        title = book_props and book_props.title
+    end
+    if not title or #title == 0 then
+        title = file:match("([^/]+)%.[^/]+$") or file:match("([^/]+)$") or ""
+    end
+    return title
+end
+
+local function scheduleRestoreSearch(self, deps, state)
+    local search_state = copySearchState(state)
+    if not search_state then
+        return
+    end
+    UIManager:nextTick(function()
+        if not self.metadata_closed then
+            self:startSearch(
+                search_state.file,
+                search_state.book_props,
+                search_state.query,
+                search_state.provider_id
+            )
+        end
+    end)
+end
+
+local function showResultsMenu(self, deps, detail_state, file, book_props)
+    local results = detail_state.results or {}
+    if #results == 0 then
+        return
+    end
+
+    local buttons = {}
+    for index, item in ipairs(results) do
+        local result = item
+        local title = result.title or _("Unknown")
+        local detail = ""
+        if result.author and #result.author > 0 then
+            detail = (#detail > 0 and detail .. "\n" or "") .. result.author
+        end
+        if result.rating then
+            detail = (#detail > 0 and detail .. "\n" or "") .. T(_("Rating: %1 / 10"), result.rating)
+        end
+        local callback = function()
+            deps.closeWidgetRef(self, "results_dialog")
+            self:fetchAndShowDetail(deps.makeDetailState(detail_state, index), file, book_props)
+        end
+        table.insert(buttons, {
+            {
+                text = title,
+                font_size = 18,
+                align = "left",
+                callback = callback,
+            },
+            {
+                text = #detail > 0 and detail or _("Unknown"),
+                font_size = 16,
+                align = "left",
+                callback = callback,
+            },
+        })
+    end
+
+    self.results_dialog = ButtonDialog:new{
+        title = T(_("Results: %1"), detail_state.query or _("Search results")),
+        buttons = buttons,
+        rows_per_page = { 15, 10, 6 },
+        anchor = self.detail_viewer and self.detail_viewer.titlebar and function()
+            return self.detail_viewer.titlebar.left_button.image.dimen
+        end or nil,
+        tap_close_callback = function()
+            self.results_dialog = nil
+        end,
+    }
+    UIManager:show(self.results_dialog)
+end
+
+function SearchFlow.extend(Metadata, deps)
+    function Metadata:startSearch(file, book_props, initial_query, initial_provider_id)
+        local title = initial_query or defaultSearchQuery(deps, file, book_props)
+        local enabled_providers = self:getEnabledProviders()
+        local selected_provider_id = self:getSearchProviderId(enabled_providers)
+        if initial_provider_id then
+            for _, provider in ipairs(enabled_providers) do
+                if provider.id == initial_provider_id then
+                    selected_provider_id = initial_provider_id
+                    break
+                end
+            end
+        end
+
+        deps.closeWidgetRef(self, "search_dialog")
+
+        local search_dialog
+        local function closeSearchDialog()
+            if self.search_dialog == search_dialog then
+                self.search_dialog = nil
+            end
+            if search_dialog then
+                UIManager:close(search_dialog)
+            end
+        end
+
+        search_dialog = InputDialog:new{
+            title = _("Search metadata"),
+            input = title,
+            buttons = {{
+                {
+                    text = _("Cancel"),
+                    id = "close",
+                    callback = function()
+                        closeSearchDialog()
+                    end,
+                },
+                {
+                    text = _("Search"),
+                    is_enter_default = true,
+                    callback = function()
+                        local query = search_dialog and search_dialog:getInputText()
+                        if not query or #query:gsub("%s+", "") == 0 then
+                            return
+                        end
+                        self.search_provider_id = selected_provider_id
+                        self.search_return_state = {
+                            file = file,
+                            book_props = book_props,
+                            query = query,
+                            provider_id = selected_provider_id,
+                        }
+                        closeSearchDialog()
+                        self:doSearch(query, file, book_props, selected_provider_id)
+                    end,
+                },
+            }},
+        }
+
+        local radio_buttons = {}
+        for _, provider in ipairs(enabled_providers) do
+            table.insert(radio_buttons, {{
+                text = provider.name,
+                provider = provider.id,
+                checked = provider.id == selected_provider_id,
+            }})
+        end
+        if #radio_buttons > 0 then
+            search_dialog:addWidget(RadioButtonTable:new{
+                width = search_dialog:getAddedWidgetAvailableWidth(),
+                radio_buttons = radio_buttons,
+                button_single_line = true,
+                button_select_callback = function(btn_entry)
+                    selected_provider_id = btn_entry.provider
+                    self.search_provider_id = selected_provider_id
+                end,
+                parent = search_dialog,
+                show_parent = search_dialog,
+            })
+        end
+
+        self.search_dialog = search_dialog
+        UIManager:show(search_dialog)
+        search_dialog:onShowKeyboard()
+    end
+
+    function Metadata:doSearch(query, file, book_props, provider_id)
+        local request_token = deps.beginRequest(self)
+        if not request_token then
+            return
+        end
+        NetworkMgr:runWhenOnline(function()
+            if deps.isRequestActive(self, request_token) then
+                self:_doSearchOnline(request_token, query, file, book_props, provider_id)
+            end
+        end)
+    end
+
+    function Metadata:_doSearchOnline(request_token, query, file, book_props, provider_id)
+        if not deps.isRequestActive(self, request_token) then
+            return
+        end
+
+        local info_msg = InfoMessage:new{
+            text = _("Searching metadata…"),
+            timeout = nil,
+        }
+        self.info_msg = info_msg
+        UIManager:show(self.info_msg)
+        UIManager:forceRePaint()
+
+        local provider_ids = provider_id and { provider_id } or self:getEnabledProviderIds()
+        local results, err = MetadataService:search(query, provider_ids)
+
+        deps.closeOwnedInfoMessage(self, info_msg)
+
+        if not deps.isRequestActive(self, request_token) then
+            return
+        end
+
+        if not results then
+            UIManager:show(InfoMessage:new{
+                text = T(_("Search failed: %1"), err or _("unknown error")),
+            })
+            scheduleRestoreSearch(self, deps, self.search_return_state)
+            return
+        end
+
+        self:showResults(results, file, book_props, query)
+    end
+
+    function Metadata:showResults(results, file, book_props, query)
+        if self.metadata_closed then
+            return
+        end
+        if #results == 0 then
+            UIManager:show(InfoMessage:new{
+                text = _("No search results found"),
+            })
+            scheduleRestoreSearch(self, deps, self.search_return_state)
+            return
+        end
+
+        deps.closeWidgetRef(self, "detail_viewer")
+        deps.cleanupInlineCover(self)
+        self:fetchAndShowDetail({
+            query = query,
+            results = results,
+            index = 1,
+            result = results[1],
+            cache = {},
+        }, file, book_props)
+    end
+
+    function Metadata:fetchAndShowDetail(detail_state, file, book_props)
+        local request_token = deps.beginRequest(self)
+        if not request_token then
+            return
+        end
+
+        detail_state.cache = detail_state.cache or {}
+        local cached = detail_state.cache[detail_state.index]
+        if cached then
+            deps.closeDetailViewerForSwitch(self)
+            self.inline_cover_path = cached.cover_path
+            if deps.isRequestActive(self, request_token) then
+                self:showDetail(cached.meta, file, book_props, detail_state, cached.inline_cover)
+            end
+            return
+        end
+
+        NetworkMgr:runWhenOnline(function()
+            if deps.isRequestActive(self, request_token) then
+                self:_fetchAndShowDetailOnline(request_token, detail_state, file, book_props)
+            end
+        end)
+    end
+
+    function Metadata:_fetchAndShowDetailOnline(request_token, detail_state, file, book_props)
+        if not deps.isRequestActive(self, request_token) then
+            return
+        end
+
+        local info_msg = InfoMessage:new{
+            text = _("Loading metadata…"),
+            timeout = nil,
+        }
+        self.info_msg = info_msg
+        UIManager:show(self.info_msg)
+        UIManager:forceRePaint()
+
+        local result = detail_state.result or detail_state
+        local meta, err = MetadataService:fetchDetail(result)
+
+        deps.closeOwnedInfoMessage(self, info_msg)
+
+        if not deps.isRequestActive(self, request_token) then
+            return
+        end
+
+        if not meta then
+            UIManager:show(InfoMessage:new{
+                text = T(_("Failed to load metadata: %1"), err or _("unknown error")),
+            })
+            return
+        end
+
+        deps.closeDetailViewerForSwitch(self)
+        local inline_cover = deps.makeInlineCoverImage(self, meta, detail_state.index)
+        detail_state.cache[detail_state.index] = {
+            meta = meta,
+            inline_cover = inline_cover,
+            cover_path = inline_cover and inline_cover.cover_path or nil,
+        }
+        self:showDetail(meta, file, book_props, detail_state, inline_cover)
+    end
+
+    function Metadata:showDetail(meta, file, book_props, detail_state, inline_cover)
+        detail_state = detail_state or {}
+        local query = detail_state.query or meta.title or _("Book Details")
+        local results = detail_state.results or {}
+        local index = detail_state.index or 1
+        local total = #results
+        local title = deps.formatDetailTitle(query, index, total)
+
+        self.detail_viewer = TextViewer:new{
+            title = title,
+            text = deps.formatMetaText(meta),
+            text_type = "lookup",
+            show_menu = true,
+            images = inline_cover and { inline_cover } or nil,
+            buttons_table = {
+                {
+                    {
+                        text = _("Previous page"),
+                        enabled = total > 1 and index > 1,
+                        callback = function()
+                            self:fetchAndShowDetail(deps.makeDetailState(detail_state, index - 1), file, book_props)
+                        end,
+                    },
+                    {
+                        text = _("Apply"),
+                        callback = function()
+                            deps.applyCurrentMetadataAndCover(self, meta, file, book_props)
+                        end,
+                    },
+                    {
+                        text = _("Next page"),
+                        enabled = total > 1 and index < total,
+                        callback = function()
+                            self:fetchAndShowDetail(deps.makeDetailState(detail_state, index + 1), file, book_props)
+                        end,
+                    },
+                },
+            },
+            close_callback = function()
+                self.detail_viewer = nil
+                if self.suppress_detail_cleanup then
+                    self.suppress_detail_cleanup = nil
+                else
+                    local search_state = copySearchState(self.search_return_state)
+                    deps.invalidateRequests(self)
+                    deps.cleanupInlineCover(self)
+                    if search_state and not self.metadata_closed then
+                        scheduleRestoreSearch(self, deps, search_state)
+                    end
+                end
+            end,
+        }
+        self.detail_viewer.onShowMenu = function()
+            showResultsMenu(self, deps, detail_state, file, book_props)
+        end
+        if self.detail_viewer.text_font_size ~= self:getDetailFontSize() then
+            self.detail_viewer.text_font_size = self:getDetailFontSize()
+            self.detail_viewer:reinit()
+        end
+        if inline_cover and self.detail_viewer.scroll_text_w and self.detail_viewer.scroll_text_w.text_widget then
+            local text_widget = self.detail_viewer.scroll_text_w.text_widget
+            local cover_width = math.floor(text_widget.width * self:getCoverWidthPercent() / 100)
+            inline_cover.width = cover_width
+            inline_cover.height = math.floor(cover_width * 1.4)
+            text_widget.images = { inline_cover }
+            text_widget:_computeTextDimensions()
+            text_widget:update()
+            self.detail_viewer.scroll_text_w:resetScroll()
+        end
+        UIManager:show(self.detail_viewer)
+    end
+end
+
+return SearchFlow
