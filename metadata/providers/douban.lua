@@ -321,16 +321,46 @@ function Douban.fetchDetail(id, search_result)
     -- cover: <a class="nbg" href="..."> inside #mainpic
     local cover_nodes = selectNodes(root, "#mainpic a.nbg")
     if #cover_nodes > 0 then
-        addCoverCandidate(cover_candidates, seen_cover_urls, getAttribute(cover_nodes[1], "href"), "Detail page large image", "detail_mainpic_href")
+        addCoverCandidate(
+            cover_candidates,
+            seen_cover_urls,
+            getAttribute(cover_nodes[1], "href"),
+            "Detail page large image",
+            "detail_mainpic_href"
+        )
     end
 
     local cover_img_nodes = selectNodes(root, "#mainpic img")
     if #cover_img_nodes > 0 then
         local img = cover_img_nodes[1]
-        addCoverCandidate(cover_candidates, seen_cover_urls, largerCoverUrl(getAttribute(img, "src")), "Detail page image", "detail_mainpic_img_large")
-        addCoverCandidate(cover_candidates, seen_cover_urls, getAttribute(img, "src"), "Detail page image", "detail_mainpic_img")
-        addCoverCandidate(cover_candidates, seen_cover_urls, getAttribute(img, "data-original"), "Detail page image", "detail_mainpic_data_original")
-        addCoverCandidate(cover_candidates, seen_cover_urls, getAttribute(img, "data-src"), "Detail page image", "detail_mainpic_data_src")
+        addCoverCandidate(
+            cover_candidates,
+            seen_cover_urls,
+            largerCoverUrl(getAttribute(img, "src")),
+            "Detail page image",
+            "detail_mainpic_img_large"
+        )
+        addCoverCandidate(
+            cover_candidates,
+            seen_cover_urls,
+            getAttribute(img, "src"),
+            "Detail page image",
+            "detail_mainpic_img"
+        )
+        addCoverCandidate(
+            cover_candidates,
+            seen_cover_urls,
+            getAttribute(img, "data-original"),
+            "Detail page image",
+            "detail_mainpic_data_original"
+        )
+        addCoverCandidate(
+            cover_candidates,
+            seen_cover_urls,
+            getAttribute(img, "data-src"),
+            "Detail page image",
+            "detail_mainpic_data_src"
+        )
     end
 
     local og_image = html:match('<meta%s+property="og:image"%s+content="([^"]+)"')
@@ -338,8 +368,20 @@ function Douban.fetchDetail(id, search_result)
     addCoverCandidate(cover_candidates, seen_cover_urls, og_image, "OpenGraph image", "detail_og_image")
 
     if search_result then
-        addCoverCandidate(cover_candidates, seen_cover_urls, search_result.cover_url, "Search result image", "search_result_large")
-        addCoverCandidate(cover_candidates, seen_cover_urls, search_result.cover_thumb_url, "Search result image", "search_result_thumb")
+        addCoverCandidate(
+            cover_candidates,
+            seen_cover_urls,
+            search_result.cover_url,
+            "Search result image",
+            "search_result_large"
+        )
+        addCoverCandidate(
+            cover_candidates,
+            seen_cover_urls,
+            search_result.cover_thumb_url,
+            "Search result image",
+            "search_result_thumb"
+        )
     end
 
     if #cover_candidates > 0 then

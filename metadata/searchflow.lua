@@ -35,7 +35,7 @@ local function defaultSearchQuery(deps, file, book_props)
     return title
 end
 
-local function scheduleRestoreSearch(self, deps, state)
+local function scheduleRestoreSearch(self, _deps, state)
     local search_state = copySearchState(state)
     if not search_state then
         return

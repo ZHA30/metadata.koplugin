@@ -208,7 +208,8 @@ local function displaySections(subject)
     addDisplayLine(lines, "连载杂志", infoboxValue(info, "连载杂志"))
     addDisplayLine(lines, "开始", infoboxValue(info, "开始"))
     if subject.rating and subject.rating.score then
-        addDisplayLine(lines, "评分", tostring(subject.rating.score) .. (subject.rating.rank and (" / Rank " .. subject.rating.rank) or ""))
+        local rank_text = subject.rating.rank and (" / Rank " .. subject.rating.rank) or ""
+        addDisplayLine(lines, "评分", tostring(subject.rating.score) .. rank_text)
     end
 
     if type(info) == "table" then

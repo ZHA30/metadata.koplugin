@@ -14,7 +14,7 @@ local function protectedCall(func, ...)
     return result, err
 end
 
-function Service:getDefaultProvider()
+function Service.getDefaultProvider(_self)
     return Registry:getDefault()
 end
 
@@ -22,7 +22,7 @@ function Service:getProviderForRecord(record)
     return Registry:getById(type(record) == "table" and record.provider_id) or self:getDefaultProvider()
 end
 
-function Service:search(query, provider_ids)
+function Service.search(_self, query, provider_ids)
     local results = {}
     local errors = {}
 

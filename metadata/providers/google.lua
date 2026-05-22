@@ -68,7 +68,7 @@ local function httpGet(url, params)
     return table.concat(sink)
 end
 
-function Google:getApiKey()
+function Google.getApiKey(_self)
     local api_key = G_reader_settings:readSetting(API_KEY_SETTINGS_KEY)
     if type(api_key) ~= "string" then
         return nil
@@ -77,7 +77,7 @@ function Google:getApiKey()
     return #api_key > 0 and api_key or nil
 end
 
-function Google:setApiKey(api_key)
+function Google.setApiKey(_self, api_key)
     if type(api_key) ~= "string" then
         G_reader_settings:delSetting(API_KEY_SETTINGS_KEY)
         return

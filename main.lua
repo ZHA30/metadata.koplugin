@@ -5,6 +5,7 @@ local UIManager = require("ui/uimanager")
 local Device = require("device")
 local Font = require("ui/font")
 local InfoMessage = require("ui/widget/infomessage")
+local InputDialog = require("ui/widget/inputdialog")
 local RenderText = require("ui/rendertext")
 local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
@@ -438,7 +439,7 @@ function Metadata:init()
     end
 end
 
-function Metadata:getEnabledProviderIds()
+function Metadata.getEnabledProviderIds(_self)
     local configured = G_reader_settings:readSetting(PROVIDER_SETTINGS_KEY)
     if type(configured) == "table" and #configured > 0 then
         return configured
@@ -501,7 +502,7 @@ function Metadata:setProviderEnabled(provider_id, enabled)
     return true
 end
 
-function Metadata:getCoverWidthPercent()
+function Metadata.getCoverWidthPercent(_self)
     return _clampNumber(
         G_reader_settings:readSetting(COVER_WIDTH_PERCENT_KEY, DEFAULT_COVER_WIDTH_PERCENT),
         DEFAULT_COVER_WIDTH_PERCENT,
@@ -510,7 +511,7 @@ function Metadata:getCoverWidthPercent()
     )
 end
 
-function Metadata:getDetailFontSize()
+function Metadata.getDetailFontSize(_self)
     return _clampNumber(
         G_reader_settings:readSetting(DETAIL_FONT_SIZE_KEY, DEFAULT_DETAIL_FONT_SIZE),
         DEFAULT_DETAIL_FONT_SIZE,
@@ -519,13 +520,15 @@ function Metadata:getDetailFontSize()
     )
 end
 
-function Metadata:shouldApplyCover()
+function Metadata.shouldApplyCover(_self)
     return G_reader_settings:nilOrTrue(APPLY_COVER_KEY)
 end
 
 function Metadata:providerMenuItems()
     local items = {}
-    for provider_index, provider in ipairs(MetadataRegistry:getAll()) do
+    local providers = MetadataRegistry:getAll()
+    for provider_pos = 1, #providers do
+        local provider = providers[provider_pos]
         local item = {
             text = provider.name,
             checked_func = function()
@@ -757,14 +760,21 @@ _writeMetadata = function(meta, file, book_props)
         return _flushCustomMetadataAtomic(custom_doc_settings, file)
     end)
     if not ok or not written_custom_metadata_file then
-        logger.warn("Metadata: metadata apply failed", file, custom_metadata_file or "new custom metadata", ok and "atomic flush returned false" or written_custom_metadata_file)
+        logger.warn(
+            "Metadata: metadata apply failed",
+            file,
+            custom_metadata_file or "new custom metadata",
+            ok and "atomic flush returned false" or written_custom_metadata_file
+        )
         UIManager:show(InfoMessage:new{
             text = _("Metadata apply failed"),
         })
         return false
     end
 
-    local persisted_custom_props = DocSettings.openSettingsFile(written_custom_metadata_file):readSetting("custom_props")
+    local persisted_custom_props = DocSettings
+        .openSettingsFile(written_custom_metadata_file)
+        :readSetting("custom_props")
     if type(persisted_custom_props) ~= "table" or next(persisted_custom_props) == nil then
         logger.warn("Metadata: persisted custom metadata missing custom_props", file, written_custom_metadata_file)
         UIManager:show(InfoMessage:new{

@@ -93,7 +93,8 @@ function Cover.download(url, tmp_path, referer)
         end
 
         os.remove(tmp_path)
-        if headers and headers.location and (code == 301 or code == 302 or code == 303 or code == 307 or code == 308) then
+        local is_redirect = code == 301 or code == 302 or code == 303 or code == 307 or code == 308
+        if headers and headers.location and is_redirect then
             local next_url = socket_url.absolute(current_url, headers.location)
             if current_url:match("^https://") and next_url:match("^http://") then
                 return code, "insecure HTTPS to HTTP redirect"
