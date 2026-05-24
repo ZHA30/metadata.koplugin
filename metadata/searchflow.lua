@@ -106,8 +106,8 @@ end
 function SearchFlow.extend(Metadata, deps)
     function Metadata:startSearch(file, book_props, initial_query, initial_provider_id)
         local title = initial_query or defaultSearchQuery(deps, file, book_props)
-        local enabled_providers = self:getEnabledProviders()
-        local selected_provider_id = self:getSearchProviderId(enabled_providers)
+        local enabled_providers = deps.getEnabledProviders()
+        local selected_provider_id = deps.getSearchProviderId(self.search_provider_id, enabled_providers)
         if initial_provider_id then
             for _, provider in ipairs(enabled_providers) do
                 if provider.id == initial_provider_id then
@@ -214,7 +214,7 @@ function SearchFlow.extend(Metadata, deps)
         UIManager:show(self.info_msg)
         UIManager:forceRePaint()
 
-        local provider_ids = provider_id and { provider_id } or self:getEnabledProviderIds()
+        local provider_ids = provider_id and { provider_id } or deps.getEnabledProviderIds()
         local results, err = MetadataService:search(query, provider_ids)
 
         deps.closeOwnedInfoMessage(self, info_msg)
@@ -375,13 +375,13 @@ function SearchFlow.extend(Metadata, deps)
         self.detail_viewer.onShowMenu = function()
             showResultsMenu(self, deps, detail_state, file, book_props)
         end
-        if self.detail_viewer.text_font_size ~= self:getDetailFontSize() then
-            self.detail_viewer.text_font_size = self:getDetailFontSize()
+        if self.detail_viewer.text_font_size ~= deps.getDetailFontSize() then
+            self.detail_viewer.text_font_size = deps.getDetailFontSize()
             self.detail_viewer:reinit()
         end
         if inline_cover and self.detail_viewer.scroll_text_w and self.detail_viewer.scroll_text_w.text_widget then
             local text_widget = self.detail_viewer.scroll_text_w.text_widget
-            local cover_width = math.floor(text_widget.width * self:getCoverWidthPercent() / 100)
+            local cover_width = math.floor(text_widget.width * deps.getCoverWidthPercent() / 100)
             inline_cover.width = cover_width
             inline_cover.height = math.floor(cover_width * 1.4)
             text_widget.images = { inline_cover }
