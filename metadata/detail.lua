@@ -6,7 +6,7 @@ local RenderText = require("ui/rendertext")
 local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 
-local DetailFormat = {}
+local Detail = {}
 local Screen = Device.screen
 
 local function valueText(value)
@@ -54,7 +54,7 @@ local function appendDisplaySections(lines, display_sections)
     return true
 end
 
-function DetailFormat.formatMetaText(meta)
+function Detail.formatMetaText(meta)
     local lines = { TextBoxWidget.PTF_HEADER }
     if appendDisplaySections(lines, meta.display_sections) then
         return table.concat(lines, "\n")
@@ -82,7 +82,7 @@ function DetailFormat.formatMetaText(meta)
     return table.concat(lines, "\n")
 end
 
-function DetailFormat.formatDetailTitle(query, index, total)
+function Detail.formatDetailTitle(query, index, total)
     if total <= 1 then
         return query
     end
@@ -106,7 +106,7 @@ function DetailFormat.formatDetailTitle(query, index, total)
     return RenderText:truncateTextByWidth(query, title_face, query_max_width, false) .. suffix
 end
 
-function DetailFormat.makeDetailState(detail_state, index)
+function Detail.makeDetailState(detail_state, index)
     local results = detail_state.results or {}
     return {
         query = detail_state.query,
@@ -117,4 +117,4 @@ function DetailFormat.makeDetailState(detail_state, index)
     }
 end
 
-return DetailFormat
+return Detail

@@ -6,6 +6,15 @@ local PROVIDER_SETTINGS_KEY = "metadata_provider_ids"
 local APPLY_COVER_KEY = "metadata_apply_cover"
 local COVER_WIDTH_PERCENT_KEY = "metadata_cover_width_percent"
 local DETAIL_FONT_SIZE_KEY = "metadata_detail_font_size"
+local GOOGLE_API_KEY_SETTINGS_KEY = "metadata_google_api_key"
+
+local SETTINGS_KEYS = {
+    PROVIDER_SETTINGS_KEY,
+    APPLY_COVER_KEY,
+    COVER_WIDTH_PERCENT_KEY,
+    DETAIL_FONT_SIZE_KEY,
+    GOOGLE_API_KEY_SETTINGS_KEY,
+}
 
 Settings.DEFAULT_COVER_WIDTH_PERCENT = 33
 Settings.DEFAULT_DETAIL_FONT_SIZE = 20
@@ -116,6 +125,12 @@ end
 
 function Settings.setDetailFontSize(value)
     G_reader_settings:saveSetting(DETAIL_FONT_SIZE_KEY, value)
+end
+
+function Settings.deletePluginSettings()
+    for key_index = 1, #SETTINGS_KEYS do
+        G_reader_settings:delSetting(SETTINGS_KEYS[key_index])
+    end
 end
 
 return Settings

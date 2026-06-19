@@ -7,7 +7,11 @@ local RadioButtonTable = require("ui/widget/radiobuttontable")
 local InfoMessage = require("ui/widget/infomessage")
 local TextViewer = require("ui/widget/textviewer")
 local NetworkMgr = require("ui/network/manager")
+local MetadataApply = require("metadata.apply")
+local MetadataDetail = require("metadata.detail")
 local MetadataService = require("metadata.service")
+local MetadataSettings = require("metadata.settings")
+local MetadataWriter = require("metadata.writer")
 
 local SearchFlow = {}
 
@@ -23,8 +27,8 @@ local function copySearchState(state)
     }
 end
 
-local function defaultSearchQuery(deps, file, book_props)
-    local original_props = deps.getOriginalProps(file)
+local function defaultSearchQuery(file, book_props)
+    local original_props = MetadataWriter.getOriginalProps(file)
     local title = original_props and original_props.title
     if not title or #title == 0 then
         title = book_props and book_props.title
@@ -35,7 +39,7 @@ local function defaultSearchQuery(deps, file, book_props)
     return title
 end
 
-local function scheduleRestoreSearch(self, _deps, state)
+local function scheduleRestoreSearch(self, state)
     local search_state = copySearchState(state)
     if not search_state then
         return
@@ -52,7 +56,7 @@ local function scheduleRestoreSearch(self, _deps, state)
     end)
 end
 
-local function showResultsMenu(self, deps, detail_state, file, book_props)
+local function showResultsMenu(self, detail_state, file, book_props)
     local results = detail_state.results or {}
     if #results == 0 then
         return
@@ -70,8 +74,8 @@ local function showResultsMenu(self, deps, detail_state, file, book_props)
             detail = (#detail > 0 and detail .. "\n" or "") .. T(_("Rating: %1 / 10"), result.rating)
         end
         local callback = function()
-            deps.closeWidgetRef(self, "results_dialog")
-            self:fetchAndShowDetail(deps.makeDetailState(detail_state, index), file, book_props)
+            self:closeMetadataWidget("results_dialog")
+            self:fetchAndShowDetail(MetadataDetail.makeDetailState(detail_state, index), file, book_props)
         end
         table.insert(buttons, {
             {
@@ -103,13 +107,61 @@ local function showResultsMenu(self, deps, detail_state, file, book_props)
     UIManager:show(self.results_dialog)
 end
 
-function SearchFlow.extend(Metadata, deps)
+function SearchFlow.attach(Metadata)
+    function Metadata:closeMetadataWidget(key)
+        if self[key] then
+            UIManager:close(self[key])
+            self[key] = nil
+        end
+    end
+
+    function Metadata:closeOwnedInfoMessage(info_msg)
+        if self.info_msg == info_msg then
+            UIManager:close(info_msg)
+            self.info_msg = nil
+        end
+    end
+
+    function Metadata:invalidateMetadataRequests()
+        self.metadata_request_token = (self.metadata_request_token or 0) + 1
+    end
+
+    function Metadata:beginMetadataRequest()
+        if self.metadata_closed then
+            return nil
+        end
+        self:invalidateMetadataRequests()
+        return self.metadata_request_token
+    end
+
+    function Metadata:isMetadataRequestActive(request_token)
+        return request_token ~= nil
+            and not self.metadata_closed
+            and self.metadata_request_token == request_token
+    end
+
+    function Metadata:closeDetailViewerForSwitch()
+        if self.detail_viewer then
+            self.suppress_detail_cleanup = true
+            self:closeMetadataWidget("detail_viewer")
+        end
+    end
+
+    function Metadata:cleanupMetadataSession()
+        self:closeMetadataWidget("search_dialog")
+        self:closeMetadataWidget("info_msg")
+        self:closeMetadataWidget("results_dialog")
+        self:closeMetadataWidget("detail_viewer")
+        MetadataApply.cleanupInlineCover(self)
+    end
+
     function Metadata:startSearch(file, book_props, initial_query, initial_provider_id)
-        local title = initial_query or defaultSearchQuery(deps, file, book_props)
-        local enabled_providers = deps.getEnabledProviders()
-        local selected_provider_id = deps.getSearchProviderId(self.search_provider_id, enabled_providers)
+        local title = initial_query or defaultSearchQuery(file, book_props)
+        local enabled_providers = MetadataSettings.getEnabledProviders()
+        local selected_provider_id = MetadataSettings.getSearchProviderId(self.search_provider_id, enabled_providers)
         if initial_provider_id then
-            for _, provider in ipairs(enabled_providers) do
+            for provider_index = 1, #enabled_providers do
+                local provider = enabled_providers[provider_index]
                 if provider.id == initial_provider_id then
                     selected_provider_id = initial_provider_id
                     break
@@ -117,7 +169,7 @@ function SearchFlow.extend(Metadata, deps)
             end
         end
 
-        deps.closeWidgetRef(self, "search_dialog")
+        self:closeMetadataWidget("search_dialog")
 
         local search_dialog
         local function closeSearchDialog()
@@ -163,7 +215,8 @@ function SearchFlow.extend(Metadata, deps)
         }
 
         local radio_buttons = {}
-        for _, provider in ipairs(enabled_providers) do
+        for provider_index = 1, #enabled_providers do
+            local provider = enabled_providers[provider_index]
             table.insert(radio_buttons, {{
                 text = provider.name,
                 provider = provider.id,
@@ -190,19 +243,19 @@ function SearchFlow.extend(Metadata, deps)
     end
 
     function Metadata:doSearch(query, file, book_props, provider_id)
-        local request_token = deps.beginRequest(self)
+        local request_token = self:beginMetadataRequest()
         if not request_token then
             return
         end
         NetworkMgr:runWhenOnline(function()
-            if deps.isRequestActive(self, request_token) then
+            if self:isMetadataRequestActive(request_token) then
                 self:_doSearchOnline(request_token, query, file, book_props, provider_id)
             end
         end)
     end
 
     function Metadata:_doSearchOnline(request_token, query, file, book_props, provider_id)
-        if not deps.isRequestActive(self, request_token) then
+        if not self:isMetadataRequestActive(request_token) then
             return
         end
 
@@ -214,12 +267,12 @@ function SearchFlow.extend(Metadata, deps)
         UIManager:show(self.info_msg)
         UIManager:forceRePaint()
 
-        local provider_ids = provider_id and { provider_id } or deps.getEnabledProviderIds()
+        local provider_ids = provider_id and { provider_id } or MetadataSettings.getEnabledProviderIds()
         local results, err = MetadataService:search(query, provider_ids)
 
-        deps.closeOwnedInfoMessage(self, info_msg)
+        self:closeOwnedInfoMessage(info_msg)
 
-        if not deps.isRequestActive(self, request_token) then
+        if not self:isMetadataRequestActive(request_token) then
             return
         end
 
@@ -227,7 +280,7 @@ function SearchFlow.extend(Metadata, deps)
             UIManager:show(InfoMessage:new{
                 text = T(_("Search failed: %1"), err or _("unknown error")),
             })
-            scheduleRestoreSearch(self, deps, self.search_return_state)
+            scheduleRestoreSearch(self, self.search_return_state)
             return
         end
 
@@ -242,12 +295,12 @@ function SearchFlow.extend(Metadata, deps)
             UIManager:show(InfoMessage:new{
                 text = _("No search results found"),
             })
-            scheduleRestoreSearch(self, deps, self.search_return_state)
+            scheduleRestoreSearch(self, self.search_return_state)
             return
         end
 
-        deps.closeWidgetRef(self, "detail_viewer")
-        deps.cleanupInlineCover(self)
+        self:closeMetadataWidget("detail_viewer")
+        MetadataApply.cleanupInlineCover(self)
         self:fetchAndShowDetail({
             query = query,
             results = results,
@@ -258,7 +311,7 @@ function SearchFlow.extend(Metadata, deps)
     end
 
     function Metadata:fetchAndShowDetail(detail_state, file, book_props)
-        local request_token = deps.beginRequest(self)
+        local request_token = self:beginMetadataRequest()
         if not request_token then
             return
         end
@@ -266,23 +319,23 @@ function SearchFlow.extend(Metadata, deps)
         detail_state.cache = detail_state.cache or {}
         local cached = detail_state.cache[detail_state.index]
         if cached then
-            deps.closeDetailViewerForSwitch(self)
+            self:closeDetailViewerForSwitch()
             self.inline_cover_path = cached.cover_path
-            if deps.isRequestActive(self, request_token) then
+            if self:isMetadataRequestActive(request_token) then
                 self:showDetail(cached.meta, file, book_props, detail_state, cached.inline_cover)
             end
             return
         end
 
         NetworkMgr:runWhenOnline(function()
-            if deps.isRequestActive(self, request_token) then
+            if self:isMetadataRequestActive(request_token) then
                 self:_fetchAndShowDetailOnline(request_token, detail_state, file, book_props)
             end
         end)
     end
 
     function Metadata:_fetchAndShowDetailOnline(request_token, detail_state, file, book_props)
-        if not deps.isRequestActive(self, request_token) then
+        if not self:isMetadataRequestActive(request_token) then
             return
         end
 
@@ -297,9 +350,9 @@ function SearchFlow.extend(Metadata, deps)
         local result = detail_state.result or detail_state
         local meta, err = MetadataService:fetchDetail(result)
 
-        deps.closeOwnedInfoMessage(self, info_msg)
+        self:closeOwnedInfoMessage(info_msg)
 
-        if not deps.isRequestActive(self, request_token) then
+        if not self:isMetadataRequestActive(request_token) then
             return
         end
 
@@ -310,8 +363,8 @@ function SearchFlow.extend(Metadata, deps)
             return
         end
 
-        deps.closeDetailViewerForSwitch(self)
-        local inline_cover = deps.makeInlineCoverImage(self, meta, detail_state.index)
+        self:closeDetailViewerForSwitch()
+        local inline_cover = MetadataApply.makeInlineCoverImage(self, meta, detail_state.index)
         detail_state.cache[detail_state.index] = {
             meta = meta,
             inline_cover = inline_cover,
@@ -326,11 +379,11 @@ function SearchFlow.extend(Metadata, deps)
         local results = detail_state.results or {}
         local index = detail_state.index or 1
         local total = #results
-        local title = deps.formatDetailTitle(query, index, total)
+        local title = MetadataDetail.formatDetailTitle(query, index, total)
 
         self.detail_viewer = TextViewer:new{
             title = title,
-            text = deps.formatMetaText(meta),
+            text = MetadataDetail.formatMetaText(meta),
             text_type = "lookup",
             show_menu = true,
             images = inline_cover and { inline_cover } or nil,
@@ -340,20 +393,28 @@ function SearchFlow.extend(Metadata, deps)
                         text = _("Previous page"),
                         enabled = total > 1 and index > 1,
                         callback = function()
-                            self:fetchAndShowDetail(deps.makeDetailState(detail_state, index - 1), file, book_props)
+                            self:fetchAndShowDetail(
+                                MetadataDetail.makeDetailState(detail_state, index - 1),
+                                file,
+                                book_props
+                            )
                         end,
                     },
                     {
                         text = _("Apply"),
                         callback = function()
-                            deps.applyCurrentMetadataAndCover(self, meta, file, book_props)
+                            MetadataApply.applyCurrentMetadataAndCover(self, meta, file, book_props)
                         end,
                     },
                     {
                         text = _("Next page"),
                         enabled = total > 1 and index < total,
                         callback = function()
-                            self:fetchAndShowDetail(deps.makeDetailState(detail_state, index + 1), file, book_props)
+                            self:fetchAndShowDetail(
+                                MetadataDetail.makeDetailState(detail_state, index + 1),
+                                file,
+                                book_props
+                            )
                         end,
                     },
                 },
@@ -364,24 +425,24 @@ function SearchFlow.extend(Metadata, deps)
                     self.suppress_detail_cleanup = nil
                 else
                     local search_state = copySearchState(self.search_return_state)
-                    deps.invalidateRequests(self)
-                    deps.cleanupInlineCover(self)
+                    self:invalidateMetadataRequests()
+                    MetadataApply.cleanupInlineCover(self)
                     if search_state and not self.metadata_closed then
-                        scheduleRestoreSearch(self, deps, search_state)
+                        scheduleRestoreSearch(self, search_state)
                     end
                 end
             end,
         }
         self.detail_viewer.onShowMenu = function()
-            showResultsMenu(self, deps, detail_state, file, book_props)
+            showResultsMenu(self, detail_state, file, book_props)
         end
-        if self.detail_viewer.text_font_size ~= deps.getDetailFontSize() then
-            self.detail_viewer.text_font_size = deps.getDetailFontSize()
+        if self.detail_viewer.text_font_size ~= MetadataSettings.getDetailFontSize() then
+            self.detail_viewer.text_font_size = MetadataSettings.getDetailFontSize()
             self.detail_viewer:reinit()
         end
         if inline_cover and self.detail_viewer.scroll_text_w and self.detail_viewer.scroll_text_w.text_widget then
             local text_widget = self.detail_viewer.scroll_text_w.text_widget
-            local cover_width = math.floor(text_widget.width * deps.getCoverWidthPercent() / 100)
+            local cover_width = math.floor(text_widget.width * MetadataSettings.getCoverWidthPercent() / 100)
             inline_cover.width = cover_width
             inline_cover.height = math.floor(cover_width * 1.4)
             text_widget.images = { inline_cover }

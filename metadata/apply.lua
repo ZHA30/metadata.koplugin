@@ -8,7 +8,7 @@ local RenderImage = require("ui/renderimage")
 local UIManager = require("ui/uimanager")
 local Writer = require("metadata.writer")
 
-local CoverApply = {}
+local Apply = {}
 
 local function broadcastCoverChanged(file)
     local Event = require("ui/event")
@@ -16,7 +16,7 @@ local function broadcastCoverChanged(file)
     UIManager:broadcastEvent(Event:new("BookMetadataChanged"))
 end
 
-function CoverApply.cleanupInlineCover(self)
+function Apply.cleanupInlineCover(self)
     if self.inline_cover_paths then
         for path in pairs(self.inline_cover_paths) do
             os.remove(path)
@@ -30,7 +30,7 @@ function CoverApply.cleanupInlineCover(self)
     end
 end
 
-function CoverApply.makeInlineCoverImage(self, meta, index)
+function Apply.makeInlineCoverImage(self, meta, index)
     self.inline_cover_path = nil
     local tmp_path = MetadataService:downloadCover(meta, index)
     if not tmp_path then
@@ -67,7 +67,7 @@ function CoverApply.makeInlineCoverImage(self, meta, index)
     return image
 end
 
-function CoverApply.applyCurrentMetadataAndCover(self, meta, file, book_props)
+function Apply.applyCurrentMetadataAndCover(self, meta, file, book_props)
     local metadata_ok = Writer.writeMetadata(meta, file, book_props)
     if not metadata_ok then
         return
@@ -92,4 +92,4 @@ function CoverApply.applyCurrentMetadataAndCover(self, meta, file, book_props)
     end
 end
 
-return CoverApply
+return Apply
