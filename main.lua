@@ -143,4 +143,8 @@ function Metadata:onCloseWidget()
     MetadataCoverApply.cleanupInlineCover(self)
 end
 
+function Metadata:deletePluginSettings() -- luacheck: no unused args
+    MetadataSettings.deletePluginSettings()
+end
+
 return Metadata
