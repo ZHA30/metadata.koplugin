@@ -1,1 +1,22 @@
+# macOS metadata
 .DS_Store
+._*
+.AppleDouble
+.LSOverride
+
+# Editor and local workspace files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Local development material
+AGENTS.md
+docs/
+spec/
+tests/
+
+# Generated Lua analysis artifacts
+*.luac
+.luacheckcache

@@ -7,9 +7,9 @@ local RadioButtonTable = require("ui/widget/radiobuttontable")
 local InfoMessage = require("ui/widget/infomessage")
 local TextViewer = require("ui/widget/textviewer")
 local NetworkMgr = require("ui/network/manager")
+local Trapper = require("ui/trapper")
 local MetadataApply = require("metadata.apply")
 local MetadataDetail = require("metadata.detail")
-local MetadataService = require("metadata.service")
 local MetadataSettings = require("metadata.settings")
 local MetadataWriter = require("metadata.writer")
 
@@ -259,32 +259,29 @@ function SearchFlow.attach(Metadata)
             return
         end
 
-        local info_msg = InfoMessage:new{
-            text = _("Searching metadata…"),
-            timeout = nil,
-        }
-        self.info_msg = info_msg
-        UIManager:show(self.info_msg)
-        UIManager:forceRePaint()
-
         local provider_ids = provider_id and { provider_id } or MetadataSettings.getEnabledProviderIds()
-        local results, err = MetadataService:search(query, provider_ids)
+        Trapper:wrap(function()
+            local completed, results, err = Trapper:dismissableRunInSubprocess(function()
+                local WorkerService = require("metadata.service")
+                return WorkerService:search(query, provider_ids)
+            end, _("Searching metadata…"))
 
-        self:closeOwnedInfoMessage(info_msg)
-
-        if not self:isMetadataRequestActive(request_token) then
-            return
-        end
-
-        if not results then
-            UIManager:show(InfoMessage:new{
-                text = T(_("Search failed: %1"), err or _("unknown error")),
-            })
-            scheduleRestoreSearch(self, self.search_return_state)
-            return
-        end
-
-        self:showResults(results, file, book_props, query)
+            if not self:isMetadataRequestActive(request_token) then
+                return
+            end
+            if not completed then
+                scheduleRestoreSearch(self, self.search_return_state)
+                return
+            end
+            if not results then
+                UIManager:show(InfoMessage:new{
+                    text = T(_("Search failed: %1"), err or _("unknown error")),
+                })
+                scheduleRestoreSearch(self, self.search_return_state)
+                return
+            end
+            self:showResults(results, file, book_props, query)
+        end)
     end
 
     function Metadata:showResults(results, file, book_props, query)
@@ -339,38 +336,35 @@ function SearchFlow.attach(Metadata)
             return
         end
 
-        local info_msg = InfoMessage:new{
-            text = _("Loading metadata…"),
-            timeout = nil,
-        }
-        self.info_msg = info_msg
-        UIManager:show(self.info_msg)
-        UIManager:forceRePaint()
-
         local result = detail_state.result or detail_state
-        local meta, err = MetadataService:fetchDetail(result)
+        Trapper:wrap(function()
+            local completed, meta, err = Trapper:dismissableRunInSubprocess(function()
+                local WorkerService = require("metadata.service")
+                return WorkerService:fetchDetail(result)
+            end, _("Loading metadata…"))
 
-        self:closeOwnedInfoMessage(info_msg)
+            if not self:isMetadataRequestActive(request_token) then
+                return
+            end
+            if not completed then
+                return
+            end
+            if not meta then
+                UIManager:show(InfoMessage:new{
+                    text = T(_("Failed to load metadata: %1"), err or _("unknown error")),
+                })
+                return
+            end
 
-        if not self:isMetadataRequestActive(request_token) then
-            return
-        end
-
-        if not meta then
-            UIManager:show(InfoMessage:new{
-                text = T(_("Failed to load metadata: %1"), err or _("unknown error")),
-            })
-            return
-        end
-
-        self:closeDetailViewerForSwitch()
-        local inline_cover = MetadataApply.makeInlineCoverImage(self, meta, detail_state.index)
-        detail_state.cache[detail_state.index] = {
-            meta = meta,
-            inline_cover = inline_cover,
-            cover_path = inline_cover and inline_cover.cover_path or nil,
-        }
-        self:showDetail(meta, file, book_props, detail_state, inline_cover)
+            self:closeDetailViewerForSwitch()
+            local inline_cover = MetadataApply.makeInlineCoverImage(self, meta, detail_state.index)
+            detail_state.cache[detail_state.index] = {
+                meta = meta,
+                inline_cover = inline_cover,
+                cover_path = inline_cover and inline_cover.cover_path or nil,
+            }
+            self:showDetail(meta, file, book_props, detail_state, inline_cover)
+        end)
     end
 
     function Metadata:showDetail(meta, file, book_props, detail_state, inline_cover)
