@@ -1,3 +1,5 @@
+
+
 # Metadata for KOReader
 
 Search online book metadata from KOReader, preview the result, and apply supported metadata and cover images to local KOReader custom metadata.
@@ -17,7 +19,7 @@ Search online book metadata from KOReader, preview the result, and apply support
 ## Installation
 
 1. Place the plugin directory under KOReader's `plugins/` directory:
-   `plugins/metadata.koplugin`
+   `plugins/metadata.koplugin/` (ensure it remains a directory)
 2. Restart KOReader.
 3. Enable the plugin if your KOReader setup requires manual plugin activation.
 
