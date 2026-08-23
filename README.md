@@ -36,6 +36,7 @@ More tools
    ├─ Sources
    │  ├─ 豆瓣
    │  ├─ Google Books
+   │  ├─ Open Library
    │  └─ Bangumi
    └─ Configuration
       ├─ Apply cover with metadata
@@ -99,4 +100,5 @@ Search results open directly in the detail view. Use the result menu or the `Pre
 
 - Douban Books: <https://book.douban.com/>
 - Google Books API: <https://developers.google.com/books>
+- Open Library API: <https://openlibrary.org/developers/api>
 - Bangumi API: <https://bangumi.github.io/api/>

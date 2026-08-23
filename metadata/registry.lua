@@ -1,11 +1,13 @@
 local Bangumi = require("metadata.providers.bangumi")
 local Douban = require("metadata.providers.douban")
 local Google = require("metadata.providers.google")
+local OpenLibrary = require("metadata.providers.openlibrary")
 
 local Providers = {
     list = {
         Douban,
         Google,
+        OpenLibrary,
         Bangumi,
     },
 }
