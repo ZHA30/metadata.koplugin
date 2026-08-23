@@ -1,3 +1,4 @@
+local AniList = require("metadata.providers.anilist")
 local Bangumi = require("metadata.providers.bangumi")
 local Douban = require("metadata.providers.douban")
 local Google = require("metadata.providers.google")
@@ -9,6 +10,7 @@ local Providers = {
         Google,
         OpenLibrary,
         Bangumi,
+        AniList,
     },
 }
 

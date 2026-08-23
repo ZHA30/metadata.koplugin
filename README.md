@@ -37,7 +37,8 @@ More tools
    │  ├─ 豆瓣
    │  ├─ Google Books
    │  ├─ Open Library
-   │  └─ Bangumi
+   │  ├─ Bangumi
+   │  └─ AniList
    └─ Configuration
       ├─ Apply cover with metadata
       ├─ Cover width
@@ -102,3 +103,4 @@ Search results open directly in the detail view. Use the result menu or the `Pre
 - Google Books API: <https://developers.google.com/books>
 - Open Library API: <https://openlibrary.org/developers/api>
 - Bangumi API: <https://bangumi.github.io/api/>
+- AniList GraphQL API: <https://anilist.gitbook.io/anilist-apiv2-docs/>
