@@ -1,10 +1,10 @@
+local _ = require("metadata.i18n")
 local JSON = require("json")
 local http = require("socket.http")
 local socket = require("socket")
 local socket_url = require("socket.url")
 local socketutil = require("socketutil")
 local util = require("util")
-local Model = require("metadata.model")
 
 local Google = {
     id = "google",
@@ -63,7 +63,7 @@ local function httpGet(url, params)
         return nil, tostring(code)
     end
     if tonumber(code) ~= 200 then
-        return nil, "HTTP " .. tostring(status or code or headers or "request failed")
+        return nil, "HTTP " .. tostring(status or code or headers or _("Request failed"))
     end
     return table.concat(sink)
 end
@@ -138,7 +138,7 @@ local function addCoverCandidates(meta, image_links)
     end
 end
 
-local function extractIdentifiers(info)
+local function extractIdentifiers(info, item_id)
     local identifiers = {}
     local source = type(info) == "table" and info.industryIdentifiers
     if type(source) == "table" then
@@ -146,7 +146,7 @@ local function extractIdentifiers(info)
             if type(item) == "table" and item.identifier then
                 local value = tostring(item.identifier):gsub("%s+", "")
                 if item.type == "ISBN_13" then
-                    identifiers.isbn = identifiers.isbn or value
+                    identifiers.isbn = value
                 elseif item.type == "ISBN_10" then
                     identifiers.isbn10 = identifiers.isbn10 or value
                     identifiers.isbn = identifiers.isbn or value
@@ -156,7 +156,8 @@ local function extractIdentifiers(info)
             end
         end
     end
-    return next(identifiers) and identifiers or nil
+    identifiers.google = item_id
+    return identifiers
 end
 
 local function makeRecord(item)
@@ -168,9 +169,14 @@ local function makeRecord(item)
         pubdate = cleanText(info.publishedDate),
         description = cleanText(info.description),
         language = cleanText(info.language),
+        rating = info.averageRating and info.averageRating * 2,
         keywords = arrayOrNil(info.categories),
-        identifiers = extractIdentifiers(info),
+        identifiers = extractIdentifiers(info, item.id),
     }
+    local subtitle = cleanText(info.subtitle)
+    if subtitle and meta.title then
+        meta.title = meta.title .. ": " .. subtitle
+    end
     addCoverCandidates(meta, info.imageLinks)
     return meta
 end
@@ -188,15 +194,15 @@ function Google.search(query)
 
     local body, err = httpGet(API_URL, params)
     if not body then
-        return nil, err or "Search request failed"
+        return nil, err or _("Search request failed")
     end
 
     local data, decode_err = decodeJson(body)
     if not data then
-        return nil, "Failed to parse search results: " .. tostring(decode_err)
+        return nil, _("Failed to parse search results") .. ": " .. tostring(decode_err)
     end
     if type(data.items) ~= "table" or #data.items == 0 then
-        return nil, "No search results found"
+        return {}
     end
 
     local results = {}
@@ -204,27 +210,21 @@ function Google.search(query)
         if type(item) == "table" and item.id then
             local meta = makeRecord(item)
             if meta.title then
-                table.insert(results, Model.searchResult(Google, {
+                table.insert(results, {
                     id = item.id,
                     title = meta.title,
                     author = meta.authors and table.concat(meta.authors, ", ") or meta.publisher,
+                    rating = meta.rating,
                     cover_url = meta.cover_url,
-                    meta = meta,
-                }))
+                })
             end
         end
     end
 
-    if #results == 0 then
-        return nil, "No search results found"
-    end
     return results
 end
 
-function Google.fetchDetail(id, search_result)
-    if search_result and search_result.meta then
-        return Model.record(Google, search_result.meta)
-    end
+function Google.fetchDetail(id)
 
     local params
     local api_key = Google:getApiKey()
@@ -234,14 +234,14 @@ function Google.fetchDetail(id, search_result)
 
     local body, err = httpGet(API_URL .. "/" .. socket_url.escape(id), params)
     if not body then
-        return nil, err or "Detail request failed"
+        return nil, err or _("Detail request failed")
     end
 
     local data, decode_err = decodeJson(body)
     if not data then
-        return nil, "Failed to parse book details: " .. tostring(decode_err)
+        return nil, _("Failed to parse book details") .. ": " .. tostring(decode_err)
     end
-    return Model.record(Google, makeRecord(data))
+    return makeRecord(data)
 end
 
 return Google

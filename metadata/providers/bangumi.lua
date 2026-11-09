@@ -1,10 +1,11 @@
+local _ = require("metadata.i18n")
+local T = require("ffi/util").template
 local JSON = require("json")
 local http = require("socket.http")
 local ltn12 = require("ltn12")
 local socket = require("socket")
 local socket_url = require("socket.url")
 local socketutil = require("socketutil")
-local Model = require("metadata.model")
 
 local Bangumi = {
     id = "bangumi",
@@ -77,7 +78,7 @@ local function httpRequest(url, options)
         return nil, tostring(code)
     end
     if tonumber(code) ~= 200 then
-        return nil, "HTTP " .. tostring(status or code or response_headers or "request failed")
+        return nil, "HTTP " .. tostring(status or code or response_headers or _("Request failed"))
     end
     return table.concat(sink)
 end
@@ -92,7 +93,7 @@ local function bangumiSearch(query)
         },
     })
     if not body then
-        return nil, "Failed to encode search request"
+        return nil, _("Failed to encode search request")
     end
     return httpRequest(API_URL .. "/search/subjects?limit=10", {
         method = "POST",
@@ -200,16 +201,18 @@ local function displaySections(subject)
     local lines = {}
     local info = subject.infobox
 
-    addDisplayLine(lines, "中文名", infoboxValue(info, "中文名") or subject.name_cn)
-    addDisplayLine(lines, "原名", subject.name)
-    addDisplayLine(lines, "作者", infoboxValue(info, "作者"))
-    addDisplayLine(lines, "出版社", infoboxValue(info, "出版社"))
-    addDisplayLine(lines, "发售日", infoboxValue(info, "发售日") or subject.date)
-    addDisplayLine(lines, "连载杂志", infoboxValue(info, "连载杂志"))
-    addDisplayLine(lines, "开始", infoboxValue(info, "开始"))
-    if subject.rating and subject.rating.score then
-        local rank_text = subject.rating.rank and (" / Rank " .. subject.rating.rank) or ""
-        addDisplayLine(lines, "评分", tostring(subject.rating.score) .. rank_text)
+    local title = cleanText(subject.name_cn) or cleanText(subject.name)
+    local chinese_title = flattenValue(infoboxValue(info, "中文名") or subject.name_cn)
+    if chinese_title ~= title then
+        addDisplayLine(lines, _("Chinese title"), chinese_title)
+    end
+    if subject.name ~= title then
+        addDisplayLine(lines, _("Original title"), subject.name)
+    end
+    addDisplayLine(lines, _("Serialization"), infoboxValue(info, "连载杂志"))
+    addDisplayLine(lines, _("Started"), infoboxValue(info, "开始"))
+    if subject.rating and subject.rating.rank then
+        table.insert(lines, T(_("Rank: %1"), subject.rating.rank))
     end
 
     if type(info) == "table" then
@@ -223,13 +226,6 @@ local function displaySections(subject)
     local sections = {}
     if #lines > 0 then
         table.insert(sections, { lines = lines })
-    end
-    local summary = cleanText(subject.summary, true)
-    if summary then
-        table.insert(sections, {
-            title = "简介",
-            text = summary,
-        })
     end
     return #sections > 0 and sections or nil
 end
@@ -246,6 +242,7 @@ local function makeRecord(subject)
         keywords = tagNames(subject),
         identifiers = {
             bangumi = subject.id and tostring(subject.id) or nil,
+            isbn = flattenValue(infoboxValue(infobox, "ISBN")),
         },
         rating = subject.rating and tonumber(subject.rating.score),
         display_sections = displaySections(subject),
@@ -257,15 +254,15 @@ end
 function Bangumi.search(query)
     local body, err = bangumiSearch(query)
     if not body then
-        return nil, err or "Search request failed"
+        return nil, err or _("Search request failed")
     end
 
     local data, decode_err = decodeJson(body)
     if not data then
-        return nil, "Failed to parse search results: " .. tostring(decode_err)
+        return nil, _("Failed to parse search results") .. ": " .. tostring(decode_err)
     end
     if type(data.data) ~= "table" or #data.data == 0 then
-        return nil, "No search results found"
+        return {}
     end
 
     local results = {}
@@ -273,39 +270,32 @@ function Bangumi.search(query)
         if type(subject) == "table" and subject.id then
             local meta = makeRecord(subject)
             if meta.title then
-                table.insert(results, Model.searchResult(Bangumi, {
+                table.insert(results, {
                     id = tostring(subject.id),
                     title = meta.title,
                     author = meta.authors and table.concat(meta.authors, ", ") or meta.publisher,
                     rating = meta.rating,
                     cover_url = meta.cover_url,
-                    meta = meta,
-                }))
+                })
             end
         end
     end
 
-    if #results == 0 then
-        return nil, "No search results found"
-    end
     return results
 end
 
-function Bangumi.fetchDetail(id, search_result)
-    if search_result and search_result.meta then
-        return Model.record(Bangumi, search_result.meta)
-    end
+function Bangumi.fetchDetail(id)
 
     local body, err = bangumiDetail(id)
     if not body then
-        return nil, err or "Detail request failed"
+        return nil, err or _("Detail request failed")
     end
 
     local data, decode_err = decodeJson(body)
     if not data then
-        return nil, "Failed to parse book details: " .. tostring(decode_err)
+        return nil, _("Failed to parse book details") .. ": " .. tostring(decode_err)
     end
-    return Model.record(Bangumi, makeRecord(data))
+    return makeRecord(data)
 end
 
 return Bangumi

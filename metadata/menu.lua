@@ -1,12 +1,44 @@
-local _ = dofile((debug.getinfo(1, "S").source:match("^@(.*/)") or "./") .. "../i18n/po.lua")
+local _ = require("metadata.i18n")
 local T = require("ffi/util").template
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
-local MetadataRegistry = require("metadata.registry")
+local MetadataProviders = require("metadata.providers")
 local Settings = require("metadata.settings")
 local UIManager = require("ui/uimanager")
 
 local Menu = {}
+
+local menu_orders = {
+    ["ui/elements/filemanager_menu_order"] = "file_search_results",
+    ["ui/elements/reader_menu_order"] = "find_book_in_calibre_catalog",
+}
+
+function Menu.installMenuEntry()
+    for module, anchor in pairs(menu_orders) do
+        local search_order = require(module).search
+        local present = false
+        local position
+        for index, id in ipairs(search_order) do
+            if id == "metadata" then present = true end
+            if id == anchor then position = index + 1 end
+        end
+        if not present and position then
+            table.insert(search_order, position, "metadata")
+        end
+    end
+end
+
+function Menu.removeMenuEntry()
+    for module in pairs(menu_orders) do
+        local search_order = require(module).search
+        for index, id in ipairs(search_order) do
+            if id == "metadata" then
+                table.remove(search_order, index)
+                break
+            end
+        end
+    end
+end
 
 local function showSimpleInfo(text)
     UIManager:show(InfoMessage:new{
@@ -66,7 +98,7 @@ end
 
 function Menu.providerMenuItems()
     local items = {}
-    local providers = MetadataRegistry:getAll()
+    local providers = MetadataProviders:getAll()
     for provider_pos = 1, #providers do
         local provider = providers[provider_pos]
         local item = {

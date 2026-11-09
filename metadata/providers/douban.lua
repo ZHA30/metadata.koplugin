@@ -1,10 +1,10 @@
+local _ = require("metadata.i18n")
 local http = require("socket.http")
 local socket = require("socket")
 local socketutil = require("socketutil")
 local socket_url = require("socket.url")
 local htmlparser = require("htmlparser")
 local util = require("util")
-local Model = require("metadata.model")
 
 local Douban = {
     id = "douban",
@@ -80,15 +80,6 @@ local function addDisplayLine(lines, label, value)
     end
 end
 
-local function addTextSection(sections, title, text)
-    if text and #text > 0 then
-        table.insert(sections, {
-            title = title,
-            text = text,
-        })
-    end
-end
-
 local function getAttribute(node, name)
     return node and node.attributes and node.attributes[name]
 end
@@ -113,7 +104,7 @@ local function largerCoverUrl(url)
     if type(url) ~= "string" then
         return nil
     end
-    return url:gsub("/view/subject/s/public/", "/view/subject/l/public/")
+    return (url:gsub("/view/subject/s/public/", "/view/subject/l/public/"))
 end
 
 local function parseHtml(html)
@@ -156,33 +147,30 @@ local function nodeContent(node)
     return ok and content or ""
 end
 
-local function extractIntroAfterHeading(html, heading)
-    local after_heading = html:match("<span>%s*" .. heading .. "%s*</span>(.*)")
-    if not after_heading then
-        return nil
-    end
-
-    local intro = after_heading:match('<span class="all[^"]*"[^>]*>(.-)</span>')
-        or after_heading:match('<span class="short[^"]*"[^>]*>(.-)</span>')
-        or after_heading:match('<div class="intro"[^>]*>(.-)</div>')
-    return plainText(intro, true)
-end
-
-local function cleanDate(date)
-    local year = date and date:match("^(%d%d%d%d)")
-    if not year then
-        return trim(date)
-    end
-
-    local parts = {}
-    for number in date:sub(5):gmatch("%d+") do
-        table.insert(parts, string.format("%02d", tonumber(number)))
-        if #parts == 2 then
-            break
+local function extractIntroAfterHeading(root, heading)
+    for _, node in ipairs(selectNodes(root, "h2")) do
+        local label = selectNodes(node, "span")[1]
+        if label and plainText(nodeContent(label), false) == heading then
+            local after_heading = false
+            for _, sibling in ipairs(node.parent.nodes) do
+                if sibling == node then
+                    after_heading = true
+                elseif after_heading then
+                    if sibling.name == "h2" then
+                        break
+                    end
+                    local intros = selectNodes(sibling, "span.all div.intro")
+                    if #intros == 0 then
+                        intros = selectNodes(sibling, "div.intro")
+                    end
+                    if #intros > 0 then
+                        return plainText(nodeContent(intros[1]), true)
+                    end
+                end
+            end
+            return nil
         end
     end
-
-    return string.format("%s-%s-%s", year, parts[1] or "01", parts[2] or "01")
 end
 
 local function httpGet(url, params)
@@ -214,7 +202,7 @@ local function httpGet(url, params)
         return nil, tostring(code)
     end
     if tonumber(code) ~= 200 then
-        return nil, "HTTP " .. tostring(status or code or headers or "request failed")
+        return nil, "HTTP " .. tostring(status or code or headers or _("Request failed"))
     end
     return table.concat(sink)
 end
@@ -229,17 +217,17 @@ end
 function Douban.search(query)
     local html, err = httpGet(SEARCH_URL, { cat = "1001", q = query })
     if not html then
-        return nil, err or "Search request failed"
+        return nil, err or _("Search request failed")
     end
 
     local root = parseHtml(html)
     if not root then
-        return nil, "Failed to parse search results"
+        return nil, _("Failed to parse search results")
     end
 
     local items = selectNodes(root, "div.result-list div.result")
     if #items == 0 then
-        return nil, "No search results found"
+        return {}
     end
 
     local results = {}
@@ -278,13 +266,10 @@ function Douban.search(query)
         end
 
         if result.id then
-            table.insert(results, Model.searchResult(Douban, result))
+            table.insert(results, result)
         end
     end
 
-    if #results == 0 then
-        return nil, "No search results found"
-    end
     return results
 end
 
@@ -294,19 +279,23 @@ function Douban.fetchDetail(id, search_result)
     local url = string.format(SUBJECT_URL, id)
     local html, err = httpGet(url)
     if not html then
-        return nil, err or "Detail request failed"
+        return nil, err or _("Detail request failed")
     end
 
-    local meta = {}
+    local meta = { identifiers = { douban = tostring(id) } }
     local root = parseHtml(html)
     if not root then
-        return nil, "Failed to parse book details"
+        return nil, _("Failed to parse book details")
     end
 
     -- title: <span property="v:itemreviewed">
     local title_nodes = selectNodes(root, "span[property=\"v:itemreviewed\"]")
     if #title_nodes > 0 then
         meta.title = plainText(nodeText(title_nodes[1]), false)
+    end
+
+    if not meta.title or meta.title == "" then
+        return nil, _("Failed to parse book details")
     end
 
     local subtitle_nodes = selectNodes(root, "span[property=\"v:subtitle\"]")
@@ -429,15 +418,8 @@ function Douban.fetchDetail(id, search_result)
 
     local display_sections = {}
 
-    -- description: prefer the expanded text when Douban provides both short/all variants.
-    local desc_nodes = selectNodes(root, "#link-report span.all div.intro")
-    if #desc_nodes == 0 then
-        desc_nodes = selectNodes(root, "#link-report div.intro")
-    end
-    if #desc_nodes > 0 then
-        local desc_html = nodeContent(desc_nodes[#desc_nodes])
-        meta.description = plainText(desc_html, true)
-    end
+    meta.description = extractIntroAfterHeading(root, "内容简介")
+    meta.author_description = extractIntroAfterHeading(root, "作者简介")
 
     -- info section: flat label-value pairs inside <div id="info">
     local info_nodes = selectNodes(root, "#info")
@@ -453,25 +435,25 @@ function Douban.fetchDetail(id, search_result)
                 local clean_label = cleanLabel(label)
                 rest = stripTags(rest)
                 if rest and #rest > 0 then
-                    addDisplayLine(info_lines, clean_label, rest)
-                    if clean_label:find("作者") then
-                        table.insert(authors, rest)
-                    elseif not clean_label:find("译者") then
-                        if clean_label:find("副标题") and (not subtitle or #subtitle == 0) then
-                            subtitle = rest
-                        elseif clean_label:find("出版社") then
-                            meta.publisher = rest
-                        elseif clean_label:find("出版年") then
-                            meta.pubdate = cleanDate(rest)
-                        elseif clean_label:find("丛书") then
-                            meta.series = rest
-                        elseif clean_label:find("ISBN") then
-                            meta.identifiers = meta.identifiers or {}
-                            meta.identifiers.isbn = rest:gsub("%s+", "")
-                        elseif clean_label:find("统一书号") then
-                            meta.identifiers = meta.identifiers or {}
-                            meta.identifiers.isbn = rest:gsub("%s+", "")
+                    if clean_label == "作者" then
+                        for author in rest:gmatch("[^/]+") do
+                            table.insert(authors, trim(author))
                         end
+                    elseif clean_label == "副标题" then
+                        subtitle = subtitle or rest
+                    elseif clean_label == "出版社" then
+                        meta.publisher = rest
+                    elseif clean_label == "出版年" then
+                        meta.pubdate = rest
+                    elseif clean_label == "丛书" then
+                        meta.series = rest
+                    elseif clean_label == "ISBN" then
+                        meta.identifiers.isbn = rest:gsub("%s+", "")
+                    else
+                        if clean_label == "统一书号" then
+                            meta.identifiers.cn = rest:gsub("%s+", "")
+                        end
+                        addDisplayLine(info_lines, clean_label, rest)
                     end
                 end
             end
@@ -496,13 +478,11 @@ function Douban.fetchDetail(id, search_result)
         end
     end
 
-    addTextSection(display_sections, "内容简介", meta.description)
-    addTextSection(display_sections, "作者简介", extractIntroAfterHeading(html, "作者简介"))
     if #display_sections > 0 then
         meta.display_sections = display_sections
     end
 
-    return Model.record(Douban, meta)
+    return meta
 end
 
 return Douban

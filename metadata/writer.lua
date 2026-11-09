@@ -1,13 +1,72 @@
-local _ = dofile((debug.getinfo(1, "S").source:match("^@(.*/)") or "./") .. "../i18n/po.lua")
+local _ = require("metadata.i18n")
 local DocSettings = require("docsettings")
 local dump = require("dump")
-local InfoMessage = require("ui/widget/infomessage")
 local logger = require("logger")
-local MetadataMapper = require("metadata.mapper")
 local UIManager = require("ui/uimanager")
 local util = require("util")
+local ffiutil = require("ffi/util")
 
 local Writer = {}
+
+local function joinLines(value)
+    if type(value) == "table" then
+        return table.concat(value, "\n")
+    end
+    return value
+end
+
+local function identifierText(identifiers)
+    if type(identifiers) ~= "table" then
+        return identifiers
+    end
+
+    local parts = {}
+    local keys = { "isbn", "isbn10", "doi", "google", "douban", "bangumi", "cn" }
+    for _, key in ipairs(keys) do
+        if identifiers[key] and #tostring(identifiers[key]) > 0 then
+            table.insert(parts, key .. ":" .. tostring(identifiers[key]))
+        end
+    end
+    return #parts > 0 and table.concat(parts, "\n") or nil
+end
+
+local function toCustomProps(meta)
+    local props = {}
+    local updated_keys = {}
+    local function set(key, value)
+        if value ~= nil and value ~= "" then
+            props[key] = value
+            table.insert(updated_keys, key)
+        end
+    end
+
+    set("title", meta.title)
+    set("authors", joinLines(meta.authors))
+    set("series", meta.series)
+    set("series_index", meta.series_index)
+    set("language", meta.language)
+    set("keywords", joinLines(meta.keywords))
+
+    local desc_parts = {}
+    if meta.publisher then
+        table.insert(desc_parts, _("Publisher") .. ": " .. meta.publisher)
+    end
+    if meta.pubdate then
+        table.insert(desc_parts, _("Published") .. ": " .. meta.pubdate)
+    end
+    if meta.identifiers and meta.identifiers.isbn then
+        table.insert(desc_parts, "ISBN: " .. meta.identifiers.isbn)
+    end
+    if meta.description and #meta.description > 0 then
+        table.insert(desc_parts, meta.description)
+    end
+    if #desc_parts > 0 then
+        set("description", table.concat(desc_parts, "\n\n"))
+    end
+
+    set("identifiers", identifierText(meta.identifiers))
+    return props, updated_keys
+end
 
 local CUSTOM_METADATA_FILENAME = "custom_metadata.lua"
 
@@ -133,13 +192,10 @@ function Writer.writeMetadata(meta, file, book_props)
     local original_props = copyPropsWithoutDisplayTitle(Writer.getOriginalProps(file))
         or copySerializableOriginalProps(book_props)
 
-    local new_custom_props, updated_keys = MetadataMapper.toCustomProps(meta)
+    local new_custom_props, updated_keys = toCustomProps(meta)
 
     if next(new_custom_props) == nil then
-        UIManager:show(InfoMessage:new{
-            text = _("No metadata to apply"),
-        })
-        return
+        return false, _("No metadata to apply")
     end
 
     local custom_metadata_file = DocSettings:findCustomMetadataFile(file)
@@ -153,48 +209,17 @@ function Writer.writeMetadata(meta, file, book_props)
     for key, value in pairs(new_custom_props) do
         custom_props[key] = value
     end
-    local ok_save, save_err = pcall(function()
-        custom_doc_settings:saveSetting("custom_props", custom_props)
-        if custom_metadata_file == nil and original_props then
-            custom_doc_settings:saveSetting("doc_props", original_props)
-        end
-    end)
-    if not ok_save then
-        logger.warn("Metadata: metadata saveSetting failed", file, save_err)
-        UIManager:show(InfoMessage:new{
-            text = _("Metadata apply failed"),
-        })
-        return false
+    custom_doc_settings:saveSetting("custom_props", custom_props)
+    if custom_metadata_file == nil and original_props then
+        custom_doc_settings:saveSetting("doc_props", original_props)
+    end
+    local written_custom_metadata_file = flushCustomMetadataAtomic(custom_doc_settings, file)
+    if not written_custom_metadata_file then
+        logger.warn("Metadata: metadata apply failed", file)
+        return false, _("Metadata apply failed")
     end
 
-    local ok, written_custom_metadata_file = pcall(function()
-        return flushCustomMetadataAtomic(custom_doc_settings, file)
-    end)
-    if not ok or not written_custom_metadata_file then
-        logger.warn(
-            "Metadata: metadata apply failed",
-            file,
-            custom_metadata_file or "new custom metadata",
-            ok and "atomic flush returned false" or written_custom_metadata_file
-        )
-        UIManager:show(InfoMessage:new{
-            text = _("Metadata apply failed"),
-        })
-        return false
-    end
-
-    local persisted_custom_props = DocSettings
-        .openSettingsFile(written_custom_metadata_file)
-        :readSetting("custom_props")
-    if type(persisted_custom_props) ~= "table" or next(persisted_custom_props) == nil then
-        logger.warn("Metadata: persisted custom metadata missing custom_props", file, written_custom_metadata_file)
-        UIManager:show(InfoMessage:new{
-            text = _("Metadata apply failed"),
-        })
-        return false
-    end
-
-    local updated_props = mergeProps(book_props or original_props, persisted_custom_props)
+    local updated_props = mergeProps(book_props or original_props, custom_props)
     if book_props then
         for key, value in pairs(updated_props) do
             book_props[key] = value
@@ -202,6 +227,25 @@ function Writer.writeMetadata(meta, file, book_props)
     end
     broadcastMetadataChanged(file, updated_props, updated_keys)
     return true
+end
+
+function Writer.writeCover(file, image_file)
+    local old_cover = DocSettings:findCustomCoverFile(file)
+    local filename = "/cover." .. util.getFileNameSuffix(image_file):lower()
+    for _, sidecar_dir in ipairs(DocSettings:getCustomLocationCandidates(file)) do
+        util.makePath(sidecar_dir)
+        local target = sidecar_dir .. filename
+        local temp_target = target .. ".tmp"
+        if ffiutil.copyFile(image_file, temp_target) == nil then
+            if os.rename(temp_target, target) then
+                if old_cover and old_cover ~= target then
+                    os.remove(old_cover)
+                end
+                return true
+            end
+        end
+        os.remove(temp_target)
+    end
 end
 
 return Writer

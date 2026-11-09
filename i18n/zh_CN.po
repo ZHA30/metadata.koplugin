@@ -122,14 +122,14 @@ msgstr "元数据加载失败：%1"
 msgid "Book Details"
 msgstr "书籍详情"
 
-msgid "Previous page"
-msgstr "上一页"
+msgid "Previous"
+msgstr "上一条"
 
 msgid "Apply"
 msgstr "应用"
 
-msgid "Next page"
-msgstr "下一页"
+msgid "Next"
+msgstr "下一条"
 
 msgid "Title"
 msgstr "书名"
@@ -144,7 +144,7 @@ msgid "Publisher"
 msgstr "出版社"
 
 msgid "Published"
-msgstr "出版年份"
+msgstr "出版日期"
 
 msgid "ISBN"
 msgstr "ISBN"
@@ -163,3 +163,54 @@ msgstr "简介"
 
 msgid "%1 (%2/%3)"
 msgstr "%1（%2/%3）"
+
+msgid "Downloading cover…"
+msgstr "正在下载封面…"
+
+msgid "Search request failed"
+msgstr "搜索请求失败"
+
+msgid "Detail request failed"
+msgstr "详情请求失败"
+
+msgid "Failed to parse search results"
+msgstr "搜索结果解析失败"
+
+msgid "Failed to parse book details"
+msgstr "书籍详情解析失败"
+
+msgid "Failed to encode search request"
+msgstr "搜索请求编码失败"
+
+msgid "cannot create temporary file"
+msgstr "无法创建临时文件"
+
+msgid "insecure HTTPS to HTTP redirect"
+msgstr "无法重定向至不安全的 HTTP 地址"
+
+msgid "too many redirects"
+msgstr "重定向次数过多"
+
+msgid "Chinese title"
+msgstr "中文名"
+
+msgid "Original title"
+msgstr "原名"
+
+msgid "Serialization"
+msgstr "连载杂志"
+
+msgid "Started"
+msgstr "开始日期"
+
+msgid "Rank: %1"
+msgstr "排名：%1"
+
+msgid "About the author"
+msgstr "作者简介"
+
+msgid "Request failed"
+msgstr "请求失败"
+
+msgid "Language"
+msgstr "语言"

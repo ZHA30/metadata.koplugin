@@ -1,4 +1,4 @@
-local MetadataRegistry = require("metadata.registry")
+local MetadataProviders = require("metadata.providers")
 
 local Settings = {}
 
@@ -37,7 +37,7 @@ function Settings.getEnabledProviderIds()
     end
 
     local ids = {}
-    local providers = MetadataRegistry:getAll()
+    local providers = MetadataProviders:getAll()
     for provider_index = 1, #providers do
         table.insert(ids, providers[provider_index].id)
     end
@@ -55,7 +55,7 @@ function Settings.isProviderEnabled(provider_id)
 end
 
 function Settings.getEnabledProviders()
-    return MetadataRegistry:getByIds(Settings.getEnabledProviderIds())
+    return MetadataProviders:getByIds(Settings.getEnabledProviderIds())
 end
 
 function Settings.getSearchProviderId(current, enabled_providers)

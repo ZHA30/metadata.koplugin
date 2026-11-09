@@ -15,6 +15,7 @@ function Metadata:init()
     self.metadata_request_token = self.metadata_request_token or 0
 
     if self.ui and self.ui.menu and self.ui.menu.registerToMainMenu then
+        MetadataMenu.installMenuEntry()
         self.ui.menu:registerToMainMenu(self)
     end
     if self.ui and self.ui.addFileDialogButtons then
@@ -25,6 +26,8 @@ function Metadata:init()
             return {{
                 text = _("Search metadata"),
                 callback = function()
+                    local UIManager = require("ui/uimanager")
+                    UIManager:close(UIManager:getTopmostVisibleWidget())
                     self:startSearch(file, book_props)
                 end,
             }}
@@ -35,7 +38,7 @@ end
 function Metadata.addToMainMenu(_self, menu_items)
     menu_items.metadata = {
         text = _("Metadata"),
-        sorting_hint = "more_tools",
+        sorting_hint = "search",
         sub_item_table_func = function()
             return {
                 {
@@ -62,6 +65,7 @@ function Metadata:stopPlugin()
         self.ui:removeFileDialogButtons("metadata_search")
     end
     self:cleanupMetadataSession()
+    MetadataMenu.removeMenuEntry()
 end
 
 function Metadata:onCloseWidget()

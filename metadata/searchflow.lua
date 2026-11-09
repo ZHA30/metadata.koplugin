@@ -1,14 +1,13 @@
-local _ = dofile((debug.getinfo(1, "S").source:match("^@(.*/)") or "./") .. "../i18n/po.lua")
+local _ = require("metadata.i18n")
 local T = require("ffi/util").template
 local UIManager = require("ui/uimanager")
 local InputDialog = require("ui/widget/inputdialog")
 local ButtonDialog = require("ui/widget/buttondialog")
 local RadioButtonTable = require("ui/widget/radiobuttontable")
 local InfoMessage = require("ui/widget/infomessage")
-local TextViewer = require("ui/widget/textviewer")
+local MetadataProviders = require("metadata.providers")
 local NetworkMgr = require("ui/network/manager")
 local Trapper = require("ui/trapper")
-local MetadataApply = require("metadata.apply")
 local MetadataDetail = require("metadata.detail")
 local MetadataSettings = require("metadata.settings")
 local MetadataWriter = require("metadata.writer")
@@ -44,8 +43,9 @@ local function scheduleRestoreSearch(self, state)
     if not search_state then
         return
     end
+    local request_token = self.metadata_request_token
     UIManager:nextTick(function()
-        if not self.metadata_closed then
+        if self:isMetadataRequestActive(request_token) then
             self:startSearch(
                 search_state.file,
                 search_state.book_props,
@@ -102,6 +102,9 @@ local function showResultsMenu(self, detail_state, file, book_props)
         end or nil,
         tap_close_callback = function()
             self.results_dialog = nil
+            if not self.detail_viewer then
+                scheduleRestoreSearch(self, self.search_return_state)
+            end
         end,
     }
     UIManager:show(self.results_dialog)
@@ -109,17 +112,48 @@ end
 
 function SearchFlow.attach(Metadata)
     function Metadata:closeMetadataWidget(key)
-        if self[key] then
-            UIManager:close(self[key])
-            self[key] = nil
+        local widget = self[key]
+        self[key] = nil
+        if widget and UIManager:isWidgetShown(widget) then
+            UIManager:close(widget)
         end
     end
 
-    function Metadata:closeOwnedInfoMessage(info_msg)
-        if self.info_msg == info_msg then
-            UIManager:close(info_msg)
+    function Metadata:showMetadataMessage(text, on_dismiss)
+        self:closeMetadataWidget("info_msg")
+        local message
+        message = InfoMessage:new{
+            text = text,
+            dismiss_callback = function()
+                if self.info_msg == message then
+                    self.info_msg = nil
+                    if on_dismiss and not self.metadata_closed then
+                        on_dismiss()
+                    end
+                end
+            end,
+        }
+        self.info_msg = message
+        UIManager:show(message)
+    end
+
+    function Metadata:runMetadataTask(task, text)
+        local message = InfoMessage:new{
+            text = text,
+        }
+        self:closeMetadataWidget("info_msg")
+        self.info_msg = message
+        UIManager:show(message)
+        UIManager:forceRePaint()
+        local completed, result, err = Trapper:dismissableRunInSubprocess(task, message)
+        message.dismiss_callback = nil
+        if self.info_msg == message then
             self.info_msg = nil
+            if completed then
+                UIManager:close(message)
+            end
         end
+        return completed, result, err
     end
 
     function Metadata:invalidateMetadataRequests()
@@ -142,7 +176,6 @@ function SearchFlow.attach(Metadata)
 
     function Metadata:closeDetailViewerForSwitch()
         if self.detail_viewer then
-            self.suppress_detail_cleanup = true
             self:closeMetadataWidget("detail_viewer")
         end
     end
@@ -152,10 +185,13 @@ function SearchFlow.attach(Metadata)
         self:closeMetadataWidget("info_msg")
         self:closeMetadataWidget("results_dialog")
         self:closeMetadataWidget("detail_viewer")
-        MetadataApply.cleanupInlineCover(self)
+        MetadataDetail.cleanupInlineCover(self)
     end
 
     function Metadata:startSearch(file, book_props, initial_query, initial_provider_id)
+        if self.metadata_closed then return end
+        self:invalidateMetadataRequests()
+        self:cleanupMetadataSession()
         local title = initial_query or defaultSearchQuery(file, book_props)
         local enabled_providers = MetadataSettings.getEnabledProviders()
         local selected_provider_id = MetadataSettings.getSearchProviderId(self.search_provider_id, enabled_providers)
@@ -169,14 +205,12 @@ function SearchFlow.attach(Metadata)
             end
         end
 
-        self:closeMetadataWidget("search_dialog")
-
         local search_dialog
         local function closeSearchDialog()
             if self.search_dialog == search_dialog then
                 self.search_dialog = nil
             end
-            if search_dialog then
+            if search_dialog and UIManager:isWidgetShown(search_dialog) then
                 UIManager:close(search_dialog)
             end
         end
@@ -189,6 +223,8 @@ function SearchFlow.attach(Metadata)
                     text = _("Cancel"),
                     id = "close",
                     callback = function()
+                        self:invalidateMetadataRequests()
+                        self.search_return_state = nil
                         closeSearchDialog()
                     end,
                 },
@@ -261,9 +297,9 @@ function SearchFlow.attach(Metadata)
 
         local provider_ids = provider_id and { provider_id } or MetadataSettings.getEnabledProviderIds()
         Trapper:wrap(function()
-            local completed, results, err = Trapper:dismissableRunInSubprocess(function()
-                local WorkerService = require("metadata.service")
-                return WorkerService:search(query, provider_ids)
+            local completed, results, err = self:runMetadataTask(function()
+                local WorkerProviders = require("metadata.providers")
+                return WorkerProviders:search(query, provider_ids)
             end, _("Searching metadata…"))
 
             if not self:isMetadataRequestActive(request_token) then
@@ -274,10 +310,9 @@ function SearchFlow.attach(Metadata)
                 return
             end
             if not results then
-                UIManager:show(InfoMessage:new{
-                    text = T(_("Search failed: %1"), err or _("unknown error")),
-                })
-                scheduleRestoreSearch(self, self.search_return_state)
+                self:showMetadataMessage(T(_("Search failed: %1"), err or _("unknown error")), function()
+                    scheduleRestoreSearch(self, self.search_return_state)
+                end)
                 return
             end
             self:showResults(results, file, book_props, query)
@@ -289,15 +324,14 @@ function SearchFlow.attach(Metadata)
             return
         end
         if #results == 0 then
-            UIManager:show(InfoMessage:new{
-                text = _("No search results found"),
-            })
-            scheduleRestoreSearch(self, self.search_return_state)
+            self:showMetadataMessage(_("No search results found"), function()
+                scheduleRestoreSearch(self, self.search_return_state)
+            end)
             return
         end
 
         self:closeMetadataWidget("detail_viewer")
-        MetadataApply.cleanupInlineCover(self)
+        MetadataDetail.cleanupInlineCover(self)
         self:fetchAndShowDetail({
             query = query,
             results = results,
@@ -338,26 +372,54 @@ function SearchFlow.attach(Metadata)
 
         local result = detail_state.result or detail_state
         Trapper:wrap(function()
-            local completed, meta, err = Trapper:dismissableRunInSubprocess(function()
-                local WorkerService = require("metadata.service")
-                return WorkerService:fetchDetail(result)
+            local completed, meta, err = self:runMetadataTask(function()
+                local WorkerProviders = require("metadata.providers")
+                return WorkerProviders:fetchDetail(result)
             end, _("Loading metadata…"))
 
             if not self:isMetadataRequestActive(request_token) then
                 return
             end
             if not completed then
+                if not self.detail_viewer then
+                    scheduleRestoreSearch(self, self.search_return_state)
+                end
                 return
             end
             if not meta then
-                UIManager:show(InfoMessage:new{
-                    text = T(_("Failed to load metadata: %1"), err or _("unknown error")),
-                })
+                self:showMetadataMessage(T(_("Failed to load metadata: %1"), err or _("unknown error")), function()
+                    if not self.detail_viewer then
+                        if detail_state.results and #detail_state.results > 0 then
+                            showResultsMenu(self, detail_state, file, book_props)
+                        else
+                            scheduleRestoreSearch(self, self.search_return_state)
+                        end
+                    end
+                end)
                 return
             end
 
+            local cover_path
+            local candidate = MetadataProviders.coverCandidates(meta)[1]
+            if candidate then
+                local tmp_path = MetadataProviders.coverTempPath(candidate.url, detail_state.index)
+                local cover_completed, downloaded_path = self:runMetadataTask(function()
+                    return MetadataProviders:downloadCover(meta, detail_state.index, tmp_path)
+                end, _("Downloading cover…"))
+                if not self:isMetadataRequestActive(request_token) or not cover_completed then
+                    os.remove(tmp_path)
+                    if self:isMetadataRequestActive(request_token) and not self.detail_viewer then
+                        scheduleRestoreSearch(self, self.search_return_state)
+                    end
+                    return
+                end
+                cover_path = downloaded_path
+                if not cover_path then
+                    os.remove(tmp_path)
+                end
+            end
             self:closeDetailViewerForSwitch()
-            local inline_cover = MetadataApply.makeInlineCoverImage(self, meta, detail_state.index)
+            local inline_cover = MetadataDetail.makeInlineCoverImage(self, meta, cover_path)
             detail_state.cache[detail_state.index] = {
                 meta = meta,
                 inline_cover = inline_cover,
@@ -375,16 +437,17 @@ function SearchFlow.attach(Metadata)
         local total = #results
         local title = MetadataDetail.formatDetailTitle(query, index, total)
 
-        self.detail_viewer = TextViewer:new{
+        local viewer
+        viewer = MetadataDetail.Viewer:new{
             title = title,
             text = MetadataDetail.formatMetaText(meta),
-            text_type = "lookup",
+            text_type = "metadata",
             show_menu = true,
             images = inline_cover and { inline_cover } or nil,
             buttons_table = {
                 {
                     {
-                        text = _("Previous page"),
+                        text = _("Previous"),
                         enabled = total > 1 and index > 1,
                         callback = function()
                             self:fetchAndShowDetail(
@@ -397,11 +460,11 @@ function SearchFlow.attach(Metadata)
                     {
                         text = _("Apply"),
                         callback = function()
-                            MetadataApply.applyCurrentMetadataAndCover(self, meta, file, book_props)
+                            MetadataDetail.applyCurrentMetadataAndCover(self, meta, file, book_props)
                         end,
                     },
                     {
-                        text = _("Next page"),
+                        text = _("Next"),
                         enabled = total > 1 and index < total,
                         callback = function()
                             self:fetchAndShowDetail(
@@ -414,35 +477,20 @@ function SearchFlow.attach(Metadata)
                 },
             },
             close_callback = function()
+                if self.detail_viewer ~= viewer then return end
                 self.detail_viewer = nil
-                if self.suppress_detail_cleanup then
-                    self.suppress_detail_cleanup = nil
-                else
-                    local search_state = copySearchState(self.search_return_state)
-                    self:invalidateMetadataRequests()
-                    MetadataApply.cleanupInlineCover(self)
-                    if search_state and not self.metadata_closed then
-                        scheduleRestoreSearch(self, search_state)
-                    end
+                local search_state = copySearchState(self.search_return_state)
+                self:invalidateMetadataRequests()
+                self:closeMetadataWidget("results_dialog")
+                MetadataDetail.cleanupInlineCover(self)
+                if search_state and not self.metadata_closed then
+                    scheduleRestoreSearch(self, search_state)
                 end
             end,
         }
+        self.detail_viewer = viewer
         self.detail_viewer.onShowMenu = function()
             showResultsMenu(self, detail_state, file, book_props)
-        end
-        if self.detail_viewer.text_font_size ~= MetadataSettings.getDetailFontSize() then
-            self.detail_viewer.text_font_size = MetadataSettings.getDetailFontSize()
-            self.detail_viewer:reinit()
-        end
-        if inline_cover and self.detail_viewer.scroll_text_w and self.detail_viewer.scroll_text_w.text_widget then
-            local text_widget = self.detail_viewer.scroll_text_w.text_widget
-            local cover_width = math.floor(text_widget.width * MetadataSettings.getCoverWidthPercent() / 100)
-            inline_cover.width = cover_width
-            inline_cover.height = math.floor(cover_width * 1.4)
-            text_widget.images = { inline_cover }
-            text_widget:_computeTextDimensions()
-            text_widget:update()
-            self.detail_viewer.scroll_text_w:resetScroll()
         end
         UIManager:show(self.detail_viewer)
     end
