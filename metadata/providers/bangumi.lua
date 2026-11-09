@@ -14,7 +14,8 @@ local Bangumi = {
 }
 
 local API_URL = "https://api.bgm.tv/v0"
-local USER_AGENT = "metadata.koplugin/1.0 (KOReader)"
+local USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    .. "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/98.0.4758.102 Safari/537.36"
 
 local function cleanText(text, multiline)
     if type(text) ~= "string" then

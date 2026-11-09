@@ -214,3 +214,66 @@ msgstr "请求失败"
 
 msgid "Language"
 msgstr "语言"
+
+msgid "Failed to parse response"
+msgstr "解析响应失败"
+
+msgid "Invalid response"
+msgstr "无效响应"
+
+msgid "English title"
+msgstr "英文名"
+
+msgid "Romaji title"
+msgstr "罗马字名"
+
+msgid "Native title"
+msgstr "原名"
+
+msgid "Manga"
+msgstr "漫画"
+
+msgid "Light novel"
+msgstr "轻小说"
+
+msgid "One-shot"
+msgstr "短篇"
+
+msgid "Finished"
+msgstr "已完结"
+
+msgid "Releasing"
+msgstr "连载中"
+
+msgid "Not yet released"
+msgstr "未发行"
+
+msgid "Cancelled"
+msgstr "已取消"
+
+msgid "Hiatus"
+msgstr "休刊中"
+
+msgid "Format"
+msgstr "类型"
+
+msgid "Status"
+msgstr "状态"
+
+msgid "Volumes"
+msgstr "卷数"
+
+msgid "Chapters"
+msgstr "话数"
+
+msgid "Invalid AniList ID"
+msgstr "无效的 AniList ID"
+
+msgid "Invalid Open Library ID"
+msgstr "无效的 Open Library ID"
+
+msgid "Edition does not belong to this work"
+msgstr "版本与作品不匹配"
+
+msgid "Book details not found"
+msgstr "未找到书籍详情"

@@ -7,12 +7,19 @@ local socketutil = require("socketutil")
 local Bangumi = require("metadata.providers.bangumi")
 local Douban = require("metadata.providers.douban")
 local Google = require("metadata.providers.google")
+local OpenLibrary = require("metadata.providers.openlibrary")
+local AniList = require("metadata.providers.anilist")
+
+local USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    .. "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/98.0.4758.102 Safari/537.36"
 
 local Providers = {
     list = {
         Douban,
         Google,
+        OpenLibrary,
         Bangumi,
+        AniList,
     },
 }
 
@@ -112,7 +119,7 @@ local function downloadCoverFile(url, tmp_path, referer)
                 url     = current_url,
                 method  = "GET",
                 headers = {
-                    ["User-Agent"] = "Mozilla/5.0",
+                    ["User-Agent"] = USER_AGENT,
                     ["Accept"] = "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
                     ["Accept-Encoding"] = "identity",
                     ["Referer"] = referer,

@@ -21,7 +21,8 @@ local function identifierText(identifiers)
     end
 
     local parts = {}
-    local keys = { "isbn", "isbn10", "doi", "google", "douban", "bangumi", "cn" }
+    local keys = { "isbn", "isbn10", "doi", "google", "douban", "bangumi", "cn",
+        "openlibrary", "openlibrary_edition", "anilist" }
     for _, key in ipairs(keys) do
         if identifiers[key] and #tostring(identifiers[key]) > 0 then
             table.insert(parts, key .. ":" .. tostring(identifiers[key]))
